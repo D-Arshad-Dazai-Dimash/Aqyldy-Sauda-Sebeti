@@ -5,7 +5,7 @@ import { isValidCoord, pickNearestStore, type LatLng } from '../utils/geo';
 
 // Geolocation is loaded lazily so that unit tests (which don't run on a
 // real device) can use the store without RN native modules blowing up.
-type GeoLib = typeof import('@react-native-community/geolocation');
+type GeoLib = (typeof import('@react-native-community/geolocation'))['default'];
 
 interface LocationState {
   userLocation: LatLng | null;
@@ -33,7 +33,7 @@ function loadGeo(): GeoLib | null {
   if (geoLib !== undefined) return geoLib;
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    geoLib = require('@react-native-community/geolocation') as GeoLib;
+    geoLib = require('@react-native-community/geolocation').default as GeoLib;
   } catch {
     geoLib = null;
   }

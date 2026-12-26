@@ -1,0 +1,97 @@
+name: iOS unsigned IPA
+
+# Builds the iPhone app on a GitHub-hosted Mac. The result is NOT signed:
+# sign and install it with your own Apple ID. No Apple credentials are used here.
+#
+# The server addresses come from frontend/app.json. To override them, use
+# Settings -> Secrets and variables -> Actions -> Variables:
+#   API_URL  e.g. https://backend.example.com
+#   AI_URL   e.g. https://ai.example.com
+on:
+  push:
+    branches: [ios-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Show tool versions
+        run: |
+          xcodebuild -version
+          pod --version
+
+      - name: Set server addresses
+        env:
+          API_URL: ${{ vars.API_URL }}
+          AI_URL: ${{ vars.AI_URL }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$AI_URL" ]; then
+            echo "API_URL / AI_URL are not set: using the addresses from frontend/app.json."
+          fi
+          node -e '
+            const fs = require("fs");
+            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            if (process.env.API_URL) app.extra.apiUrl = process.env.API_URL;
+            if (process.env.AI_URL) app.extra.aiUrl = process.env.AI_URL;
+            fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");
+          '
+
+      - name: Install JavaScript packages
+        run: npm ci --no-audit --no-fund
+
+      - name: Install iOS packages
+        working-directory: frontend/ios
+        run: pod install
+
+      - name: Build
+        working-directory: frontend/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace frontend.xcworkspace \
+            -scheme frontend \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild.log | grep -E "error:|warning: Run script|BUILD (SUCCEEDED|FAILED)" || (tail -80 xcodebuild.log; exit 1)
+
+      - name: Package IPA
+        working-directory: frontend/ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/frontend.app Payload/
+          test -f Payload/frontend.app/main.jsbundle
+          test -f Payload/frontend.app/Feather.ttf
+          zip -qry aqyldy-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aqyldy-unsigned-ipa
+          path: frontend/ios/aqyldy-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: frontend/ios/xcodebuild.log
+          if-no-files-found: ignore

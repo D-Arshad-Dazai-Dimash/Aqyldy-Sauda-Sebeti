@@ -34,8 +34,18 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Тауардың штрих-кодын сканерлеу үшін камера қажет</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Қолданбаға жылдам кіру үшін Face ID қажет</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Тауар суретін таңдау үшін галереяға рұқсат қажет</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Жақын маңайдағы дүкендерді көрсету үшін орналасқан жеріңіз қажет</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Feather.ttf</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>

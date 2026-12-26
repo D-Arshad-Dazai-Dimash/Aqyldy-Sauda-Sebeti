@@ -2,7 +2,7 @@
 JWT authentication dependency for FastAPI routes.
 
 Validates the Bearer token issued by Spring Boot using the same
-HS256 secret configured via JWT_SECRET env variable (app.jwt.secret).
+secret configured via JWT_SECRET env variable (app.jwt.secret).
 """
 
 import logging
@@ -14,6 +14,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from config import settings
 
 logger = logging.getLogger(__name__)
+
+# Spring Boot (jjwt) picks HS256/384/512 from the length of JWT_SECRET, so all
+# three must be accepted or a longer secret makes every AI request fail with 401.
+_ALGORITHMS = sorted({"HS256", "HS384", "HS512", settings.jwt_algorithm})
 
 _bearer = HTTPBearer(auto_error=True)
 
@@ -31,7 +35,7 @@ def require_auth(
         payload = jwt.decode(
             token,
             settings.jwt_secret,
-            algorithms=[settings.jwt_algorithm],
+            algorithms=_ALGORITHMS,
         )
         logger.debug("JWT verified: sub=%s role=%s", payload.get("sub"), payload.get("role"))
         return payload
