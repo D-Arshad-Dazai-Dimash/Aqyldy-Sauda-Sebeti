@@ -75,6 +75,19 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee xcodebuild.log | grep -E "error:|warning: Run script|BUILD (SUCCEEDED|FAILED)" || (tail -80 xcodebuild.log; exit 1)
 
+      - name: Show build errors
+        if: failure()
+        working-directory: frontend/ios
+        run: |
+          [ -f xcodebuild.log ] || exit 0
+          {
+            xcodebuild -version
+            grep -nE -A3 "error:|fatal error|\*\* BUILD FAILED|The following build commands failed" xcodebuild.log | cut -c1-600 | head -60
+            echo "--- last lines"
+            tail -25 xcodebuild.log | cut -c1-400
+          } > errors.txt
+          echo "::error title=xcodebuild::$(sed 's/%/%25/g' errors.txt | awk '{printf "%s%%0A", $0}')"
+
       - name: Package IPA
         working-directory: frontend/ios
         run: |
