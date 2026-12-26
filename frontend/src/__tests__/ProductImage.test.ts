@@ -33,6 +33,19 @@ describe('pickFallbackKey', () => {
     expect(pickFallbackKey({ title: 'Корм для кошек' })).toBe('pets');
   });
 
+  it.each([
+    ['Tide порошок 3кг', 'household'],
+    ['Whiskas 1.9кг', 'pets'],
+    ['Поводок для собаки 1.5м', 'pets'],
+    ['Сосиски молочные 400г', 'groceries'],
+    ['Сосиска в тесте 100г', 'bakery'],
+    ['Мороженое пломбир 100г', 'sweets'],
+    ['Кефир Foodmaster 1л', 'dairy'],
+    ['Бананы 1кг', 'groceries'],
+  ])('picks the right picture for "%s"', (title, expected) => {
+    expect(pickFallbackKey({ title })).toBe(expected);
+  });
+
   it('falls back to groceries for unknown buckets', () => {
     expect(pickFallbackKey({ category: 'Auto parts' })).toBe('groceries');
   });

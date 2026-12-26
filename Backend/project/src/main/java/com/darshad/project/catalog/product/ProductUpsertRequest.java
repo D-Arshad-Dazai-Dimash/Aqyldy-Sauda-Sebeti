@@ -20,5 +20,6 @@ public record ProductUpsertRequest(
         String unit,
         String weight,
         Boolean active,
-        List<UUID> categoryIds
+        List<UUID> categoryIds,
+        String subcategoryName
 ) {}

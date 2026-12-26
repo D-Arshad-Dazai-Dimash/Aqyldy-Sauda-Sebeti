@@ -59,6 +59,23 @@ const KEYWORDS: Record<FallbackKey, string[]> = {
   pets: ['pet', 'dog', 'cat', 'жануар', 'питом', 'корм'],
 };
 
+/**
+ * Unambiguous product words and brands, checked before the loose KEYWORDS.
+ * Without them "Tide порошок" or "Whiskas" fell through to the vegetables
+ * picture, and "Поводок" matched the drinks keyword "вод".
+ */
+const TITLE_RULES: [FallbackKey, RegExp][] = [
+  ['pets', /собак|кошк|кошач|котят|pedigree|chappi|royal canin|frolic|whiskas|felix|sheba|dreamies|когтеточк|поводок|косточк|наполнитель/],
+  ['bakery', /в тесте|багет|чиабатт|лаваш|питта|тортиль|круассан|бриош|булочк|гренки|сухар|хлеб|батон/],
+  ['groceries', /банан|сосиски|колбас|пельмен|яйц|бастурм|масло (подсолн|оливк|кукуруз|льнян)/],
+  ['dairy', /масло|спред|кефир|творо/],
+  ['household', /порошок|ariel|tide|persil|lenor|vanish|fairy|pril |finish|sorti|domestos|cif |proper|glass cleaner|губки|для посуды|перчатк/],
+  ['hygiene', /туалетная бумага|полотенц|салфетк|платки|дезодорант|бритв|бальзам|крем |пена для|зубн|colgate|sensodyne|listerine|мыло|для душа|шампунь/],
+  ['sweets', /мороженое|эскимо|сорбет|конфет|леденц|skittles|карамель|вафли|крекер|чипсы/],
+  ['dairy', /сметан|сливки|йогурт/],
+  ['drinks', /cola|pepsi|fanta|sprite|tarbagatay|морс/],
+];
+
 export function pickFallbackKey(opts: {
   category?: string | null;
   categorySlug?: string | null;
@@ -76,6 +93,10 @@ export function pickFallbackKey(opts: {
     .join(' | ');
 
   if (!haystack) return 'groceries';
+
+  for (const [key, rule] of TITLE_RULES) {
+    if (rule.test(haystack)) return key;
+  }
 
   // First match wins — order matters. Most specific buckets first so a
   // product titled "молочный шоколад" is classified as sweets rather than

@@ -12,18 +12,6 @@ import { getCategories } from '../api/categories';
 import type { Category as BackendCategory } from '../types/api';
 import { PRODUCT_CATEGORIES } from '../constants/categories';
 
-// Frontend category id → backend slug(s) mapping
-const FRONTEND_TO_BACKEND_SLUGS: Record<string, string[]> = {
-  'c1': ['meat', 'fruits', 'vegetables'],  // Азық-түлік
-  'c2': ['dairy'],                          // Сүт өнімдері
-  'c3': ['drinks'],                         // Сусындар
-  'c4': ['snacks'],                         // Тәттілер
-  'c5': ['bakery'],                         // Нан өнімдері
-  'c6': ['household'],                      // Тұрмыстық химия
-  'c7': ['personal-care'],                  // Гигиена
-  'c8': [],                                 // Үй жануарларына
-};
-
 // Which frontend categories show weight/volume field
 const WEIGHT_CATEGORY_IDS = ['c1', 'c2', 'c3', 'c5'];
 
@@ -74,9 +62,8 @@ export default function AddProductScreen({ route, navigation }: any) {
   // Get backend category UUIDs for selected frontend category
   const getBackendCategoryIds = (): string[] => {
     if (!selectedCategory) return [];
-    const slugs = FRONTEND_TO_BACKEND_SLUGS[selectedCategory.id] || [];
     return backendCategories
-      .filter(bc => slugs.includes(bc.slug))
+      .filter(bc => bc.slug === selectedCategory.slug)
       .map(bc => bc.id);
   };
 
@@ -164,6 +151,7 @@ export default function AddProductScreen({ route, navigation }: any) {
           active: true,
         };
         if (categoryIds.length > 0) payload.categoryIds = categoryIds;
+        if (selectedSubcategory) payload.subcategoryName = selectedSubcategory;
         if (showWeight && weight) payload.weight = weight;
         // Send the photo together with the product create call — the backend
         // stores it directly in the products.image_url column, so it survives

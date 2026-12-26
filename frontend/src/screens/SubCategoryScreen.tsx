@@ -20,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Feather from 'react-native-vector-icons/Feather';
 import { PRODUCT_CATEGORIES, Category } from '../constants/categories';
+import { subcategoryIcon } from '../constants/subcategoryIcons';
 
 const { width } = Dimensions.get('window');
 const COLUMN_WIDTH = (width - 60) / 2;
@@ -115,7 +116,7 @@ export default function SubCategoryScreen({ route, navigation }: any) {
               })}
             >
               <View style={[styles.imagePlaceholder, { backgroundColor: CARD_ACCENTS[index % CARD_ACCENTS.length] }]}>
-                <Feather name="package" size={34} color={P.teal} />
+                <Text style={styles.cardEmoji} allowFontScaling={false}>{subcategoryIcon(item)}</Text>
               </View>
               <Text style={styles.gridTitle} numberOfLines={2}>{item}</Text>
               <View style={styles.gridArrow}>
@@ -236,6 +237,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 10,
   },
+  cardEmoji: { fontSize: 46, lineHeight: 58 },
   gridTitle: {
     fontSize: 13,
     fontWeight: '700',

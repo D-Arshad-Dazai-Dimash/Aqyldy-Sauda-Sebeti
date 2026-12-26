@@ -2,6 +2,7 @@ package com.darshad.project.catalog.product;
 
 import com.darshad.project.catalog.category.Category;
 import com.darshad.project.catalog.category.CategoryRepository;
+import com.darshad.project.catalog.category.SubcategoryRepository;
 import com.darshad.project.catalog.pricehistory.PriceHistory;
 import com.darshad.project.catalog.pricehistory.PriceHistoryRepository;
 import com.darshad.project.infra.storage.ImageStorage;
@@ -34,17 +35,20 @@ public class ProductService {
 
     private final ProductRepository productRepo;
     private final CategoryRepository categoryRepo;
+    private final SubcategoryRepository subcategoryRepo;
     private final PriceHistoryRepository priceHistoryRepo;
     private final ImageStorage imageStorage;
 
     public ProductService(
             ProductRepository productRepo,
             CategoryRepository categoryRepo,
+            SubcategoryRepository subcategoryRepo,
             PriceHistoryRepository priceHistoryRepo,
             ImageStorage imageStorage
     ) {
         this.productRepo = productRepo;
         this.categoryRepo = categoryRepo;
+        this.subcategoryRepo = subcategoryRepo;
         this.priceHistoryRepo = priceHistoryRepo;
         this.imageStorage = imageStorage;
     }
@@ -130,6 +134,7 @@ public class ProductService {
                 .build();
 
         applyCategories(p, req);
+        applySubcategory(p, req);
         var saved = productRepo.save(p);
         log.info("✓ product CREATED: id={}, title={}", saved.getId(), saved.getTitle());
         return toDto(saved);
@@ -168,6 +173,7 @@ public class ProductService {
         if (req.active() != null) p.setActive(req.active());
 
         applyCategories(p, req);
+        applySubcategory(p, req);
         log.info("✓ product UPDATED: id={}, title={}", p.getId(), p.getTitle());
         return toDto(p);
     }
@@ -187,6 +193,16 @@ public class ProductService {
             throw new IllegalStateException("Some categories not found");
         }
         p.setCategories(set);
+    }
+
+    /** Sets the subcategory and makes sure its parent category is linked too. */
+    private void applySubcategory(Product p, ProductUpsertRequest req) {
+        if (req.subcategoryName() == null || req.subcategoryName().isBlank()) return;
+
+        var sub = subcategoryRepo.findFirstByName(req.subcategoryName().trim())
+                .orElseThrow(() -> new IllegalStateException("Subcategory not found"));
+        p.setSubcategory(sub);
+        p.getCategories().add(sub.getCategory());
     }
 
     private ProductDto toDto(Product p) {
