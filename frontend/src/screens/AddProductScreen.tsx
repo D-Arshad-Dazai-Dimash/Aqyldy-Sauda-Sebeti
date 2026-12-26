@@ -233,7 +233,7 @@ export default function AddProductScreen({ route, navigation }: any) {
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.infoCard}>
-          <Feather name="barcode" size={24} color="#4AB7B6" />
+          <Feather name="maximize" size={24} color="#4AB7B6" />
           <Text style={styles.barcodeLabel}>Штрих-код: </Text>
           <Text style={styles.barcodeValue}>{barcode}</Text>
         </View>

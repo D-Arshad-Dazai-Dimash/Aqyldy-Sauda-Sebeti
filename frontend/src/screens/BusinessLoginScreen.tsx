@@ -69,7 +69,7 @@ export default function BusinessLoginScreen({ navigation }: any) {
 
           <View style={styles.header}>
             <View style={styles.logoContainer}>
-              <Feather name="store" size={48} color="#FFF" />
+              <Feather name="shopping-bag" size={48} color="#FFF" />
             </View>
             <Text style={styles.title}>Aqyldy Sebet</Text>
             <Text style={styles.subtitle}>Сатушы портали</Text>
