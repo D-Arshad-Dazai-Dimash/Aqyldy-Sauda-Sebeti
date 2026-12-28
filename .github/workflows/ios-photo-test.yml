@@ -1,0 +1,98 @@
+name: iPhone photo picker test
+
+# Picks photos from the gallery on an iPhone simulator: a wrong window order
+# freezes or closes the app there, and unit tests cannot see that.
+on:
+  push:
+    branches: [ios-build]
+    paths:
+      - frontend/src/utils/pickPhoto.ts
+      - frontend/src/components/PhotoSourceSheet.tsx
+      - frontend/e2e/**
+      - .github/workflows/ios-photo-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  photo:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install packages
+        run: |
+          npm ci --no-audit --no-fund
+          (cd ios && pod install)
+          curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -q /tmp/maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Build for the simulator
+        working-directory: frontend/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace frontend.xcworkspace -scheme frontend -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee xcodebuild.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" \
+            || { echo "::error title=build::$(grep -E 'error:' xcodebuild.log | head -10 | awk '{printf "%s%%0A", $0}')"; exit 1; }
+
+      - name: Start the simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          p=[x for r in sorted(d) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone") and "SE" not in x["name"]]
+          print(p[-1]["udid"]); print(p[-1]["name"],file=sys.stderr)')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Previous version (shows the bug, may fail)
+        continue-on-error: true
+        run: |
+          cp src/screens/AddProductScreen.tsx /tmp/new.tsx
+          git show 1eac9fb:frontend/src/screens/AddProductScreen.tsx > src/screens/AddProductScreen.tsx
+          bash e2e/photo-test.sh ios/build/Build/Products/Release-iphonesimulator/frontend.app old || true
+          cp /tmp/new.tsx src/screens/AddProductScreen.tsx
+
+      - name: Current version
+        run: bash e2e/photo-test.sh ios/build/Build/Products/Release-iphonesimulator/frontend.app new
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photo-test
+          path: frontend/e2e-*.png
+          if-no-files-found: ignore
+
+  unreadable-photo:
+    # What the picker library does when iOS cannot give the photo file
+    # (for example it is only in iCloud and there is no network).
+    runs-on: macos-latest
+    steps:
+      - run: |
+          cat > t.m <<'OBJC'
+          #import <Foundation/Foundation.h>
+          int main(){ @autoreleasepool { NSURL *url = nil;
+            @try { NSData *d = [[NSData alloc] initWithContentsOfURL:url]; printf("no crash, data=%p\n", d); }
+            @catch (NSException *e) { printf("CRASH: %s\n", e.reason.UTF8String); } } }
+          OBJC
+          clang -fobjc-arc -framework Foundation t.m -o t && echo "::notice title=nil url::$(./t)"

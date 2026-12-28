@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import { Camera, useCameraDevice, useCodeScanner, type Code } from 'react-native-vision-camera';
 import { api } from '../api/client';
@@ -18,6 +19,7 @@ import { useCartStore } from '../store/cartStore';
 import { useShoppingListStore } from '../store/shoppingListStore';
 import { useLocationStore } from '../store/locationStore';
 import { ProductCardImage } from '../components/ProductImage';
+import { createScanGate } from '../utils/scanGate';
 
 type PreviewProduct = {
   id: string;
@@ -37,6 +39,9 @@ export default function ScanScreen({ route, navigation }: any) {
   const device = useCameraDevice('back');
   const [hasPermission, setHasPermission] = useState(false);
   const [isActive, setIsActive] = useState(true);
+  const isFocused = useIsFocused();
+  // One scan = one product, however long it stays in front of the camera.
+  const scanGate = useRef(createScanGate()).current;
   const [torch, setTorch] = useState<'off' | 'on'>('off');
   const [listModalVisible, setListModalVisible] = useState(false);
   const [cameraMessage, setCameraMessage] = useState<string | null>(null);
@@ -76,6 +81,14 @@ export default function ScanScreen({ route, navigation }: any) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Resume when the user comes back (from the product form or another tab),
+  // so that the next product can be scanned.
+  useEffect(() => {
+    if (!isFocused) return;
+    scanGate.done();
+    setIsActive(true);
+  }, [isFocused, scanGate]);
 
   const showToast = (text: string, type: ToastType = 'success') => {
     setToast({ text, type });
@@ -184,78 +197,82 @@ export default function ScanScreen({ route, navigation }: any) {
     }
   };
 
+  // Scan → look up product → add one piece straight to the cart.
+  // No confirmation modal, no inventory checks — backend tolerates
+  // missing inventory on the cart endpoint, the hard stock check
+  // happens at checkout.
+  const handleBuyerScan = async (barcode: string) => {
+    let product: any;
+    try {
+      const res = await api.get(`/api/products/barcode/${barcode}`);
+      product = res.data;
+    } catch (e: any) {
+      console.error('[Scan] product lookup failed', e?.response?.status, e?.message);
+    }
+    if (!product) {
+      showToast('Тауар табылмады', 'warn');
+      return;
+    }
+
+    // Resolve a store id: prefer active, fall back to init().
+    let storeId = activeStoreId;
+    if (!storeId) {
+      try {
+        await initLocation();
+      } catch { /* ignore */ }
+      storeId = useLocationStore.getState().activeStoreId;
+    }
+    // Last-resort fallback: pick the first known store so the user
+    // never gets stuck on a "no store" error after a scan.
+    if (!storeId) {
+      const known = useLocationStore.getState().knownStores;
+      storeId = known[0]?.id ?? null;
+      if (storeId) setActiveStoreId(storeId);
+    }
+    if (!storeId) {
+      showToast('Дүкен табылмады', 'warn');
+      return;
+    }
+
+    try {
+      await addToCart(storeId, product.id, 1, {
+        productId: product.id,
+        productTitle: product.title,
+        price: Number(product.price ?? 0),
+        imageUrl: product.imageUrl ?? null,
+      });
+      showToast(`${product.title} себетке қосылды`, 'success');
+    } catch (addErr: any) {
+      console.error('[Scan] direct addToCart failed', addErr?.message);
+      showToast('Себетке қосу қатесі', 'warn');
+    }
+  };
+
   const codeScanner = useCodeScanner({
     codeTypes: ['ean-13', 'ean-8', 'qr'],
     onCodeScanned: async (codes: Code[]) => {
-      if (codes.length > 0 && isActive) {
-        setCameraMessage(null);
-        setIsActive(false);
-        const barcode = codes[0].value;
+      const barcode = codes[0]?.value;
+      if (!barcode || !isActive || !isFocused) return;
 
-        if (!barcode) {
-          setIsActive(true);
-          return;
-        }
+      const verdict = scanGate.check(barcode);
+      if (verdict === 'ignore') return;
+      setCameraMessage(null);
 
-        if (mode === 'business') {
-          navigation.navigate('AddProduct', { barcode });
-        } else if (mode === 'shoppingList') {
+      try {
+        if (mode === 'shoppingList') {
+          // Every piece is counted here, so the same product may come again.
+          // The camera stays paused while a question is on screen.
+          setIsActive(false);
           await handleShoppingListScan(barcode);
+        } else if (verdict === 'repeat') {
+          showToast('Бұл тауар сканерленген. Тағы қосу үшін «Қайта сканерлеу» басыңыз', 'info');
+        } else if (mode === 'business') {
+          navigation.navigate('AddProduct', { barcode });
         } else {
-          // Buyer mode: scan → look up product → add straight to cart.
-          // No confirmation modal, no inventory checks — backend tolerates
-          // missing inventory on the cart endpoint, the hard stock check
-          // happens at checkout.
-          try {
-            const res = await api.get(`/api/products/barcode/${barcode}`);
-            const product = res.data;
-            if (!product) {
-              showToast('Тауар табылмады', 'warn');
-              setIsActive(true);
-              return;
-            }
-
-            // Resolve a store id: prefer active, fall back to init().
-            let storeId = activeStoreId;
-            if (!storeId) {
-              try {
-                await initLocation();
-              } catch { /* ignore */ }
-              storeId = useLocationStore.getState().activeStoreId;
-            }
-            // Last-resort fallback: pick the first known store so the user
-            // never gets stuck on a "no store" error after a scan.
-            if (!storeId) {
-              const known = useLocationStore.getState().knownStores;
-              storeId = known[0]?.id ?? null;
-              if (storeId) setActiveStoreId(storeId);
-            }
-            if (!storeId) {
-              showToast('Дүкен табылмады', 'warn');
-              setIsActive(true);
-              return;
-            }
-
-            try {
-              await addToCart(storeId, product.id, 1, {
-                productId: product.id,
-                productTitle: product.title,
-                price: Number(product.price ?? 0),
-                imageUrl: product.imageUrl ?? null,
-              });
-              showToast(`${product.title} себетке қосылды`, 'success');
-            } catch (addErr: any) {
-              console.error('[Scan] direct addToCart failed', addErr?.response?.status, addErr?.message);
-              showToast('Себетке қосу қатесі', 'warn');
-            }
-            // Resume the camera so the user can keep scanning.
-            setIsActive(true);
-          } catch (e: any) {
-            console.error('[Scan] product lookup failed', e?.response?.status, e?.message);
-            showToast('Тауар табылмады', 'warn');
-            setIsActive(true);
-          }
+          await handleBuyerScan(barcode);
         }
+      } finally {
+        scanGate.done();
       }
     },
   });
@@ -414,7 +431,8 @@ export default function ScanScreen({ route, navigation }: any) {
       <Camera
         style={StyleSheet.absoluteFill}
         device={device}
-        isActive={isActive && !listModalVisible && !pendingProduct}
+        // Off on other screens too: only one screen can use the camera at a time.
+        isActive={isFocused && isActive && !listModalVisible && !pendingProduct}
         codeScanner={codeScanner}
         torch={torch}
         onError={(error) => {
@@ -486,7 +504,12 @@ export default function ScanScreen({ route, navigation }: any) {
         >
           <Feather name="zap" size={24} color={torch === 'on' ? '#FCD34D' : '#FFF'} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.manualButton} onPress={() => setIsActive(true)}>
+        <TouchableOpacity style={styles.manualButton}
+          onPress={() => {
+            scanGate.reset();
+            setIsActive(true);
+          }}
+        >
           <Text style={styles.manualButtonText}>Қайта сканерлеу</Text>
         </TouchableOpacity>
       </View>

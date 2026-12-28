@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Feather from 'react-native-vector-icons/Feather';
 import { useCartStore } from '../store/cartStore';
@@ -53,7 +53,6 @@ export function CartQtyControl({
   const updateItem = useCartStore((s) => s.updateItem);
   const removeItem = useCartStore((s) => s.removeItem);
 
-  const [busy, setBusy] = React.useState(false);
   const qty = item?.quantity ?? 0;
   const dim = size === 'sm' ? 28 : 34;
   const navigation = useNavigation<any>();
@@ -82,31 +81,25 @@ export function CartQtyControl({
     );
   }
 
-  const guard = async (fn: () => Promise<void>, nextQty: number) => {
-    if (busy) return;
-    setBusy(true);
+  // Taps are never blocked: the store shows each one at once and saves them in
+  // order. The quantity is read from the store, as fast taps can come before
+  // the next render.
+  const change = async (delta: 1 | -1) => {
+    const current = useCartStore.getState().cart?.items?.find((it) => it.productId === productId);
+    const next = Math.max(0, (current?.quantity ?? 0) + delta);
     try {
-      await fn();
-      onChange?.(nextQty);
-    } finally {
-      setBusy(false);
+      if (delta === 1) await addItem(storeId, productId, 1, optimistic);
+      else if (!current) return;
+      else if (next === 0) await removeItem(storeId, current.id);
+      else await updateItem(storeId, current.id, next);
+      onChange?.(next);
+    } catch (e: any) {
+      console.warn('[Cart] quantity was not saved:', e?.message);
     }
   };
 
-  const inc = () =>
-    guard(async () => {
-      await addItem(storeId, productId, 1, optimistic);
-    }, qty + 1);
-
-  const dec = () =>
-    guard(async () => {
-      if (!item) return;
-      if (qty <= 1) {
-        await removeItem(storeId, item.id);
-      } else {
-        await updateItem(storeId, item.id, qty - 1);
-      }
-    }, Math.max(0, qty - 1));
+  const inc = () => change(1);
+  const dec = () => change(-1);
 
   if (qty === 0) {
     return (
@@ -120,13 +113,8 @@ export function CartQtyControl({
           style,
         ]}
         onPress={inc}
-        disabled={busy}
       >
-        {busy ? (
-          <ActivityIndicator color="#FFF" size="small" />
-        ) : (
-          <Feather name="plus" size={size === 'sm' ? 14 : 18} color="#FFF" />
-        )}
+        <Feather name="plus" size={size === 'sm' ? 14 : 18} color="#FFF" />
       </TouchableOpacity>
     );
   }
@@ -146,7 +134,6 @@ export function CartQtyControl({
         testID={`cart-dec-${productId}`}
         style={[styles.pillBtn, { width: dim, height: dim }]}
         onPress={dec}
-        disabled={busy}
       >
         <Feather name="minus" size={size === 'sm' ? 14 : 16} color={COLORS.primary} />
       </TouchableOpacity>
@@ -159,7 +146,6 @@ export function CartQtyControl({
         testID={`cart-inc-${productId}`}
         style={[styles.pillBtn, { width: dim, height: dim }]}
         onPress={inc}
-        disabled={busy}
       >
         <Feather name="plus" size={size === 'sm' ? 14 : 16} color={COLORS.primary} />
       </TouchableOpacity>

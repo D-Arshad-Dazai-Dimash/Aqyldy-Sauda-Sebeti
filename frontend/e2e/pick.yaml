@@ -1,0 +1,27 @@
+# Opens the gallery from the "add product" form and picks one photo.
+appId: ${APP_ID}
+---
+- assertVisible: ".*Сурет қосу.*"
+- tapOn:
+    point: "50%,38%"
+- waitForAnimationToEnd:
+    timeout: 3000
+# The gallery row of the bottom sheet.
+- tapOn:
+    point: "50%,84%"
+- extendedWaitUntil:
+    visible: "(Photo|Image),.*"
+    timeout: 20000
+- tapOn:
+    text: "(Photo|Image),.*"
+    index: ${INDEX}
+# The photo replaces the placeholder.
+- extendedWaitUntil:
+    notVisible: ".*Сурет қосу.*"
+    timeout: 20000
+- assertVisible: "RESET"
+# The screen still reacts to touches.
+- tapOn: "RESET"
+- extendedWaitUntil:
+    visible: ".*Сурет қосу.*"
+    timeout: 10000

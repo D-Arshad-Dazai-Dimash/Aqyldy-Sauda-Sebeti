@@ -1,0 +1,29 @@
+# Closes the gallery without a photo, then tries the camera. The simulator has
+# no camera, so the app must show a message and keep working.
+appId: ${APP_ID}
+---
+- tapOn:
+    point: "50%,38%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    point: "50%,84%"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 20000
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "RESET"
+    timeout: 10000
+- tapOn:
+    point: "50%,38%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    point: "50%,75%"
+- extendedWaitUntil:
+    visible: "Қате"
+    timeout: 10000
+- tapOn: "OK"
+- tapOn: "RESET"
+- assertVisible: ".*Сурет қосу.*"

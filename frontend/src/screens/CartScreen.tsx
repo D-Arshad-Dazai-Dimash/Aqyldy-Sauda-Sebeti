@@ -122,8 +122,11 @@ export default function CartScreen({ navigation }: any) {
       });
   }, [cartItems]);
 
-  const handleUpdateQty = async (itemId: string, newQty: number) => {
-    if (!storeId) return;
+  const handleChangeQty = async (itemId: string, delta: 1 | -1) => {
+    // Read the store, not the rendered value: fast taps come before a render.
+    const current = useCartStore.getState().cart?.items.find((item) => item.id === itemId);
+    if (!storeId || !current) return;
+    const newQty = current.quantity + delta;
     if (newQty < 1) {
       handleRemove(itemId);
       return;
@@ -185,7 +188,7 @@ export default function CartScreen({ navigation }: any) {
       : unitPrice * Number(item.quantity ?? 0);
 
     return (
-    <Animated.View key={item.id} entering={FadeInDown.delay(70 + index * 35).duration(300)}>
+    <Animated.View key={item.productId} entering={FadeInDown.delay(70 + index * 35).duration(300)}>
       <View style={styles.card}>
         <View style={styles.imageContainer}>
           <Image
@@ -202,11 +205,11 @@ export default function CartScreen({ navigation }: any) {
           <Text style={styles.unitPrice}>{unitPrice.toFixed(0)} ₸</Text>
 
           <View style={styles.controls}>
-            <TouchableOpacity onPress={() => handleUpdateQty(item.id, item.quantity - 1)} style={styles.qtyBtn}>
+            <TouchableOpacity onPress={() => handleChangeQty(item.id, -1)} style={styles.qtyBtn}>
               <Feather name="minus" size={16} color="#FFFFFF" />
             </TouchableOpacity>
             <Text style={styles.qtyText}>{item.quantity}</Text>
-            <TouchableOpacity onPress={() => handleUpdateQty(item.id, item.quantity + 1)} style={styles.qtyBtn}>
+            <TouchableOpacity onPress={() => handleChangeQty(item.id, 1)} style={styles.qtyBtn}>
               <Feather name="plus" size={16} color="#FFFFFF" />
             </TouchableOpacity>
           </View>

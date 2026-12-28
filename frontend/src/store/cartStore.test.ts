@@ -127,4 +127,74 @@ describe('cartStore optimistic updates', () => {
 
     expect(Number.isNaN(useCartStore.getState().cart?.total ?? 0)).toBe(false);
   });
+
+  describe('fast taps', () => {
+    const cartWith = (quantity: number, id = 'item-1', productId = 'product-1') => ({
+      id: 'cart-1',
+      items: [{ id, productId, productTitle: 'Milk', price: 100, imageUrl: null, quantity, lineTotal: 100 * quantity }],
+      total: 100 * quantity,
+    });
+    const shown = () => useCartStore.getState().cart?.items[0]?.quantity;
+
+    it('shows every tap at once, never jumps back, and sends only the last value', async () => {
+      const answers: Array<() => void> = [];
+      (CartApi.updateCartItem as jest.Mock).mockImplementation(
+        (_store, _item, quantity) => new Promise((resolve) => { answers.push(() => resolve(cartWith(quantity))); }),
+      );
+      const { updateItem } = useCartStore.getState();
+      const seen: Array<number | undefined> = [];
+      const unsubscribe = useCartStore.subscribe(() => seen.push(shown()));
+
+      const taps = [2, 3, 4, 5].map((quantity) => updateItem('store-1', 'item-1', quantity));
+      expect(shown()).toBe(5);
+
+      answers[0]();
+      await taps[0];
+      expect(shown()).toBe(5);
+      answers[1]();
+      await Promise.all(taps);
+      unsubscribe();
+
+      expect((CartApi.updateCartItem as jest.Mock).mock.calls.map((c) => c[2])).toEqual([2, 5]);
+      expect(seen).toEqual([...seen].sort());
+      expect(shown()).toBe(5);
+      expect(useCartStore.getState().loading).toBe(false);
+    });
+
+    it('returns to the last saved quantity when saving fails', async () => {
+      (CartApi.updateCartItem as jest.Mock)
+        .mockResolvedValueOnce(cartWith(2))
+        .mockRejectedValueOnce(new Error('offline'));
+      const { updateItem } = useCartStore.getState();
+      const first = updateItem('store-1', 'item-1', 2);
+      const second = updateItem('store-1', 'item-1', 3);
+      await first;
+      await expect(second).rejects.toThrow('offline');
+      expect(shown()).toBe(2);
+    });
+
+    it('uses the real id when a just added product is changed', async () => {
+      useCartStore.setState({ cart: null });
+      (CartApi.addToCart as jest.Mock).mockResolvedValue(cartWith(1, 'real-id', 'product-9'));
+      (CartApi.updateCartItem as jest.Mock).mockResolvedValue(cartWith(2, 'real-id', 'product-9'));
+      const add = useCartStore.getState().addItem('store-1', 'product-9', 1, { price: 100 });
+      const tempId = useCartStore.getState().cart!.items[0].id;
+      const update = useCartStore.getState().updateItem('store-1', tempId, 2);
+      await Promise.all([add, update]);
+      expect(CartApi.updateCartItem).toHaveBeenCalledWith('store-1', 'real-id', 2);
+      expect(shown()).toBe(2);
+    });
+
+    it('does not let a slow cart load overwrite a newer quantity', async () => {
+      let answer!: (cart: any) => void;
+      (CartApi.getCart as jest.Mock).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      (CartApi.updateCartItem as jest.Mock).mockResolvedValue(cartWith(4));
+      const load = useCartStore.getState().fetchCart('store-1');
+      await useCartStore.getState().updateItem('store-1', 'item-1', 4);
+      answer(cartWith(1));
+      await load;
+      expect(shown()).toBe(4);
+      expect(useCartStore.getState().loading).toBe(false);
+    });
+  });
 });

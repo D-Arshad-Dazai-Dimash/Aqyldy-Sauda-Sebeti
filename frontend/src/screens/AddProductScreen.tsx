@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
-import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { PhotoSourceSheet } from '../components/PhotoSourceSheet';
 import { api } from '../api/client';
 import { getCategories } from '../api/categories';
 import type { Category as BackendCategory } from '../types/api';
@@ -65,37 +65,6 @@ export default function AddProductScreen({ route, navigation }: any) {
     return backendCategories
       .filter(bc => bc.slug === selectedCategory.slug)
       .map(bc => bc.id);
-  };
-
-  // Photo handlers — request base64 so we can persist the image directly in
-  // the DB (image_url TEXT column) without needing a writable filesystem.
-  const applyPickerResponse = (response: any) => {
-    const asset = response?.assets?.[0];
-    if (!asset?.uri) return;
-    setPhotoUri(asset.uri);
-    if (asset.base64) {
-      const mime = asset.type || 'image/jpeg';
-      setPhotoDataUrl(`data:${mime};base64,${asset.base64}`);
-    } else {
-      // Picker did not return base64 — we'll fall back to multipart upload.
-      setPhotoDataUrl(null);
-    }
-  };
-
-  const handleTakePhoto = () => {
-    setShowPhotoModal(false);
-    launchCamera(
-      { mediaType: 'photo', maxWidth: 800, maxHeight: 800, quality: 0.8, includeBase64: true },
-      applyPickerResponse,
-    );
-  };
-
-  const handlePickFromGallery = () => {
-    setShowPhotoModal(false);
-    launchImageLibrary(
-      { mediaType: 'photo', maxWidth: 800, maxHeight: 800, quality: 0.8, includeBase64: true },
-      applyPickerResponse,
-    );
   };
 
   const handleSave = async () => {
@@ -364,50 +333,17 @@ export default function AddProductScreen({ route, navigation }: any) {
       </ScrollView>
 
       {/* ====== Photo Modal ====== */}
-      <Modal visible={showPhotoModal} transparent animationType="fade">
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowPhotoModal(false)}
-        >
-          <View style={styles.photoModalContent}>
-            <Text style={styles.photoModalTitle}>Сурет қосу</Text>
-
-            <TouchableOpacity style={styles.photoOption} onPress={handleTakePhoto}>
-              <View style={styles.photoOptionIcon}>
-                <Feather name="camera" size={24} color="#4AB7B6" />
-              </View>
-              <Text style={styles.photoOptionText}>Камерамен түсіру</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.photoOption} onPress={handlePickFromGallery}>
-              <View style={styles.photoOptionIcon}>
-                <Feather name="image" size={24} color="#4AB7B6" />
-              </View>
-              <Text style={styles.photoOptionText}>Галереядан таңдау</Text>
-            </TouchableOpacity>
-
-            {photoUri && (
-              <TouchableOpacity
-                style={styles.photoOption}
-                onPress={() => { setPhotoUri(null); setPhotoDataUrl(null); setShowPhotoModal(false); }}
-              >
-                <View style={[styles.photoOptionIcon, { backgroundColor: '#FEF2F2' }]}>
-                  <Feather name="trash-2" size={24} color="#EF4444" />
-                </View>
-                <Text style={[styles.photoOptionText, { color: '#EF4444' }]}>Суретті жою</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              style={styles.photoCancel}
-              onPress={() => setShowPhotoModal(false)}
-            >
-              <Text style={styles.photoCancelText}>Бас тарту</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      <PhotoSourceSheet
+        visible={showPhotoModal}
+        title="Сурет қосу"
+        onClose={() => setShowPhotoModal(false)}
+        onPicked={(photo) => {
+          setPhotoUri(photo.uri);
+          // Without base64 the save step falls back to a multipart upload.
+          setPhotoDataUrl(photo.dataUrl);
+        }}
+        onRemove={photoUri ? () => { setPhotoUri(null); setPhotoDataUrl(null); } : undefined}
+      />
 
       {/* ====== Category Modal ====== */}
       <Modal visible={showCategoryModal} transparent animationType="slide">
@@ -552,33 +488,6 @@ const styles = StyleSheet.create({
     flex: 1, backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
-
-  // Photo modal
-  photoModalContent: {
-    backgroundColor: '#FFF',
-    borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    padding: 24,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-  },
-  photoModalTitle: {
-    fontSize: 20, fontWeight: '800', color: '#1E293B',
-    marginBottom: 20, textAlign: 'center',
-  },
-  photoOption: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 14,
-  },
-  photoOptionIcon: {
-    width: 48, height: 48, borderRadius: 14,
-    backgroundColor: '#E0F2F1', justifyContent: 'center', alignItems: 'center',
-    marginRight: 14,
-  },
-  photoOptionText: { fontSize: 16, color: '#1E293B', fontWeight: '600' },
-  photoCancel: {
-    marginTop: 12, paddingVertical: 14,
-    alignItems: 'center', borderTopWidth: 1, borderTopColor: '#F1F5F9',
-  },
-  photoCancelText: { fontSize: 16, color: '#94A3B8', fontWeight: '600' },
 
   // List modals (category, subcategory)
   listModalContent: {
