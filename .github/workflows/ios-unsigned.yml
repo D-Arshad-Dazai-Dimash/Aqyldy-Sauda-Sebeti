@@ -10,6 +10,9 @@ name: iOS unsigned IPA
 on:
   push:
     branches: [ios-build]
+    paths-ignore:
+      - frontend/e2e/**
+      - .github/workflows/ios-photo-test.yml
   workflow_dispatch:
 
 permissions:

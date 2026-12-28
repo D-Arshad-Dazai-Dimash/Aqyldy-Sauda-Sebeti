@@ -30,7 +30,8 @@ run() { # name, flow, maestro args...
     local crash; crash=$(ls "$REPORTS"/frontend*.ips 2>/dev/null | head -1)
     note error "$name: FAILED, crash report: ${crash:-none}
 $(grep -vE '^\s*$' maestro.log | tail -12)
-on screen: $(maestro hierarchy 2>/dev/null | grep -oE '"(accessibilityText|text)" : "[^"]+"' | sort -u | head -25 | tr '\n' ';')
+$(maestro hierarchy 2>/dev/null | grep -oE '(JOURNAL|Cancel|Private Access|Photos)[^"]*' | sort -u | head -8)
+$(xcrun simctl spawn booted log show --last 90s --style compact --predicate 'process == "frontend" OR process CONTAINS "PhotosPicker" OR process CONTAINS "photospicker"' 2>/dev/null | grep -iE 'attempt to present|present|picker|terminat|crash|interrupt' | cut -c1-260 | tail -14)
 $( [ -n "$crash" ] && tail -n +2 "$crash" | python3 -c '
 import json,sys
 d=json.load(sys.stdin)
@@ -41,6 +42,6 @@ for f in bt[:18]: print(img[f["imageIndex"]].get("name"), f.get("symbol"))')"
   fi
 }
 
-for index in 0 1 3 5; do run "photo-$index" e2e/pick.yaml -e INDEX=$index; [ "$LABEL" = old ] && [ $failed = 1 ] && break; done
+for index in 0 1 3 5 0 1; do run "photo-$index" e2e/pick.yaml -e INDEX=$index; done
 [ "$LABEL" = old ] || run cancel-and-camera e2e/cancel.yaml
 exit $failed

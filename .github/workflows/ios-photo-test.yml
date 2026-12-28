@@ -37,18 +37,26 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Only the JavaScript changes between most runs: reuse the native build.
+      - uses: actions/cache@v4
+        id: app
+        with:
+          path: frontend/ios/build/Build/Products/Release-iphonesimulator/frontend.app
+          key: sim-app-${{ hashFiles('frontend/package-lock.json', 'frontend/ios/Podfile*', 'frontend/ios/frontend/**') }}
+
       - name: Install packages
         run: |
           npm ci --no-audit --no-fund
-          (cd ios && pod install)
           curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
           unzip -q /tmp/maestro.zip -d "$HOME"
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
 
       - name: Build for the simulator
+        if: steps.app.outputs.cache-hit != 'true'
         working-directory: frontend/ios
         run: |
           set -o pipefail
+          pod install
           xcodebuild -workspace frontend.xcworkspace -scheme frontend -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
@@ -82,17 +90,3 @@ jobs:
           name: photo-test
           path: frontend/e2e-*.png
           if-no-files-found: ignore
-
-  unreadable-photo:
-    # What the picker library does when iOS cannot give the photo file
-    # (for example it is only in iCloud and there is no network).
-    runs-on: macos-latest
-    steps:
-      - run: |
-          cat > t.m <<'OBJC'
-          #import <Foundation/Foundation.h>
-          int main(){ @autoreleasepool { NSURL *url = nil;
-            @try { NSData *d = [[NSData alloc] initWithContentsOfURL:url]; printf("no crash, data=%p\n", d); }
-            @catch (NSException *e) { printf("CRASH: %s\n", e.reason.UTF8String); } } }
-          OBJC
-          clang -fobjc-arc -framework Foundation t.m -o t && echo "::notice title=nil url::$(./t)"
